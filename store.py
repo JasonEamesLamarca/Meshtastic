@@ -75,6 +75,16 @@ class Store:
             c.execute("UPDATE packets SET status=? WHERE direction='out' AND packet_id=? "
                       "AND status!='delivered'", (status, packet_id))
 
+    def failed_public_reply(self, packet_id):
+        """The private auto-reply with this packet number, if it failed, the message it answers was public,
+        and it was not repeated in public yet. asked_at is the time of that message."""
+        with self.db() as c:
+            r = c.execute("SELECT o.*, i.time AS asked_at, i.packet_id AS asked_packet FROM packets o JOIN packets i ON i.id=o.reply_to "
+                          "WHERE o.direction='out' AND o.packet_id=? AND o.to_id!='^all' AND o.status LIKE 'failed:%' "
+                          "AND i.to_id='^all' AND NOT EXISTS(SELECT 1 FROM packets p WHERE p.reply_to=o.reply_to "
+                          "AND p.direction='out' AND p.to_id='^all') ORDER BY o.id DESC LIMIT 1", (packet_id,)).fetchone()
+            return dict(r) if r else None
+
     def seen(self, from_num, packet_id, since):
         with self.db() as c:
             return c.execute("SELECT 1 FROM packets WHERE direction='in' AND from_num=? AND packet_id=? "

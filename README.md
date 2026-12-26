@@ -96,9 +96,12 @@ sequenceDiagram
     P->>D: Save it
     P->>P: Check the reply rules
     alt Answer allowed
-        P->>R: Reception details, to the sender only
+        P->>R: Reception details, to the sender
         R->>S: Auto-reply
         P->>D: Save the answer and its delivery status
+        opt Private answer fails for lack of the right key, question was public
+            P->>R: Same answer once, on the channel
+        end
     else Limit, duplicate, reaction, MQTT or another auto-reply
         P->>D: Save the reason for not answering
     end
@@ -110,7 +113,7 @@ sequenceDiagram
 |---|---|---|
 | Meant for | your own network only, no login | the internet, through an HTTPS reverse proxy |
 | Broadcasts on the default channel | yes | yes |
-| Direct messages and auto-replies | yes | no |
+| Direct messages, including private auto-replies | yes | no |
 | Positions, telemetry values, full packets | yes | no, only that such a packet was heard |
 | Radios heard (nodes) | yes, with battery and hardware | name, ID, signal, hops and last contact |
 
@@ -134,7 +137,8 @@ If channel 0 gets a private key, the public message list goes empty.
 
 ## Status
 In use with one LILYGO T-Echo (firmware 2.7.26, EU_868). Other radios supported by the Meshtastic Python library should work over USB
-but are not tested. Reception over the air works; delivery of an auto-reply to another radio has not been confirmed yet.
+but are not tested. Reception over the air works; an auto-reply arriving at another radio has not been confirmed yet, neither privately nor through the
+public fallback, which so far is covered by tests only.
 
 ## Install
 Needs Linux with systemd and Python 3.13 (the version it is tested with). As root, in this folder:
@@ -167,7 +171,8 @@ addresses and names in `deploy/` are examples.
 | `MESHWEB_AUTO_REPLY` | 1 on, 0 off |
 
 ## Auto-reply and sending
-- Each text message received by radio gets a private reply to its sender. Limits (in `replies.py`): 1 per minute and 20 per day per
+- Each text message received by radio gets a private reply to its sender. If that fails because the two radios do not have each other's current
+  encryption key, the reply is repeated once on the channel, but only when the message was sent to everyone. That copy is public. Limits (in `replies.py`): 1 per minute and 20 per day per
   sender, 20 per hour in total. Reactions, MQTT messages, duplicates and other auto-replies are not answered.
 - The web pages cannot send. A local program, such as a chat bot, can read new texts and send messages through the control socket
   (`control.py`). No such program is included. Broadcasts sent that way also appear on the public page; private messages do not.

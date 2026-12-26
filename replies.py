@@ -7,6 +7,8 @@ MAX_AGE_S = 600          # don't answer messages the radio stored long ago
 COOLDOWN_S = 60          # per sender
 PER_SENDER_DAY = 20      # stops two bots answering each other forever
 CONVERSATION_S = 1800    # no auto-reply to a private answer this soon after the owner wrote
+# Failures that mean the two radios do not have each other's current encryption key.
+KEY_ERRORS = {"NO_CHANNEL", "PKI_FAILED", "PKI_UNKNOWN_PUBKEY", "PKI_SEND_FAIL_PUBLIC_KEY"}
 GLOBAL_HOUR = 20         # keeps airtime far below the EU868 10% limit
 
 

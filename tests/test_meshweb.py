@@ -98,6 +98,52 @@ class Delivery(Base):
         self.r.handle(msg(), NOW); self.assertEqual(self.ack(ME, "MAX_RETRANSMIT"), "failed: MAX_RETRANSMIT")
 
 
+class PublicFallback(Base):
+    """A private auto-reply that fails because of keys is repeated once on the channel, if the question was public."""
+    def nak(self, frm, err, now=NOW + 5, request=1001):
+        self.r.handle({"from": frm, "to": ME, "id": 99, "decoded": {"portnum": "ROUTING_APP", "requestId": request,
+                       "routing": {"errorReason": err}, "payload": b""}}, now)
+    def test_key_problem_is_answered_on_the_channel(self):
+        # the first is our own radio refusing to send, the others are the receiver's answer
+        for i, (frm, err) in enumerate(((ME, "PKI_SEND_FAIL_PUBLIC_KEY"), (ME, "PKI_FAILED"), (BOB, "NO_CHANNEL"), (BOB, "PKI_UNKNOWN_PUBKEY"))):
+            with self.subTest(err):
+                self.setUp(); self.r.handle(msg(channel=2), NOW); self.nak(frm, err)
+                (first, _), (text, kw) = self.r.iface.sent
+                self.assertEqual((kw["destinationId"], kw["channelIndex"], kw["replyId"]), (0xFFFFFFFF, 2, 7)); self.assertEqual(text, first)
+                new, old = self.out()
+                self.assertEqual((new["to_id"], new["channel"], new["reply_to"], new["status"]), ("^all", 2, old["reply_to"], "sent, waiting"))
+                self.assertEqual(old["status"], "failed: " + err)
+    def test_only_once(self):
+        self.r.handle(msg(), NOW)
+        for frm in (ME, BOB, BOB): self.nak(frm, "NO_CHANNEL")
+        self.nak(ME, "NO_CHANNEL", request=1002)   # the public reply itself fails
+        self.assertEqual(len(self.r.iface.sent), 2)
+    def test_other_failures_stay_private(self):
+        self.r.handle(msg(), NOW)
+        for frm, err in ((ME, "MAX_RETRANSMIT"), (BOB, "NONE"), (BOB, "NO_CHANNEL")): self.nak(frm, err)
+        self.assertEqual(len(self.r.iface.sent), 1)   # the last came after "delivered"
+    def test_another_radio_cannot_trigger_it(self):
+        self.r.handle(msg(), NOW); self.nak(5, "NO_CHANNEL"); self.assertEqual(len(self.r.iface.sent), 1)
+    def test_private_question_never_answered_in_public(self):
+        self.r.handle(msg(to=ME, toId="!00000001"), NOW); self.nak(BOB, "NO_CHANNEL")
+        self.assertEqual(len(self.r.iface.sent), 1)
+    def test_owner_message_never_repeated_in_public(self):
+        self.r.iface.nodes = {"b": {"user": {"id": "!ab12cd34"}}}
+        self.r._send("secret", "!ab12cd34", None); self.nak(BOB, "NO_CHANNEL")
+        self.assertEqual(len(self.r.iface.sent), 1)
+    def test_too_late_or_hourly_limit(self):
+        import time
+        self.r.handle(msg(), NOW); self.nak(BOB, "NO_CHANNEL", NOW + 601); self.assertEqual(len(self.r.iface.sent), 1)
+        self.setUp(); t = time.time(); self.r.handle(msg(rxTime=t), t)
+        for _ in range(19): self.store.add(time=t, direction="out", to_id="!1", reply_to=1, raw="{}")
+        self.nak(BOB, "NO_CHANNEL", t + 5); self.assertEqual(len(self.r.iface.sent), 1)
+    def test_send_failure_recorded(self):
+        self.r.handle(msg(), NOW); self.r.iface.fail = OSError("unplugged")
+        with self.assertLogs("radio"): self.nak(BOB, "NO_CHANNEL")
+        self.assertEqual((self.out()[0]["to_id"], self.out()[0]["status"]), ("^all", "failed: OSError"))
+        self.assertEqual(self.last_in()["portnum"], "ROUTING_APP")
+
+
 class Web(Base):
     def setUp(self):
         super().setUp()

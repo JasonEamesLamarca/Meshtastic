@@ -126,7 +126,7 @@ class Radio:
             text=text, rssi=p.get("rxRssi"), snr=p.get("rxSnr", 0 if p.get("rxRssi") else None),
             hops=replies.hops(p), raw=raw_json(p), pki=int(bool(p.get("pkiEncrypted"))))
         if port == "ROUTING_APP" and d.get("requestId"):
-            self.on_routing(d, own)
+            self.on_routing(d, own, p.get("from"), now)
         if text is None:
             return
         sender = f"!{p.get('from', 0):08x}"
@@ -139,13 +139,36 @@ class Radio:
             return
         self.reply(p, sender, row, now)
 
-    def on_routing(self, d, own):
+    def on_routing(self, d, own, sender, now):
         err = (d.get("routing") or {}).get("errorReason", "NONE")
         if err != "NONE":
             status = "failed: " + err
         else:   # our own radio reports only that a neighbour repeated the packet
             status = "relayed, not confirmed" if own else "delivered"
         self.store.ack(d["requestId"], status)
+        if err in replies.KEY_ERRORS:
+            self.reply_in_public(d["requestId"], own, sender, now)
+
+    def reply_in_public(self, packet_id, own, sender, now):
+        """The firmware always encrypts direct messages with the receiver's own key. Without the right key, a
+        newcomer would hear nothing, so repeat the reply once where the question was asked: on the channel."""
+        o = self.store.failed_public_reply(packet_id)
+        if not o or not (own or o["to_id"] == f"!{sender or 0:08x}") or now - o["asked_at"] > replies.MAX_AGE_S:
+            return
+        if self.store.reply_stats("^all", now)["global_hour"] >= replies.GLOBAL_HOUR:
+            log.info("no public reply: hourly limit reached")
+            return
+        row = dict(time=time.time(), direction="out", from_num=self.my_num, from_id=self.status.get("id"),
+                   from_name=self.status.get("name"), to_id="^all", channel=o["channel"],
+                   portnum="TEXT_MESSAGE_APP", text=o["text"], reply_to=o["reply_to"], raw="{}")
+        try:
+            sent = self.iface.sendText(o["text"], destinationId=0xFFFFFFFF, wantAck=True,
+                                       channelIndex=o["channel"], replyId=o["asked_packet"])
+        except ERRORS as e:
+            log.exception("public reply failed")
+            self.store.add(**row, status=f"failed: {type(e).__name__}")
+            return
+        self.store.add(**row, packet_id=sent.id, status="sent, waiting")
 
     def reply(self, p, sender, row, now):
         text = replies.compose(p, self.status.get("short") or "?", self.preset, now)
