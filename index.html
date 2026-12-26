@@ -1,0 +1,51 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meshtastic log</title>
+<style>
+:root{color-scheme:light dark;--line:light-dark(#d5dad7,#37403b);--dim:light-dark(#59645e,#9ba8a1);--accent:light-dark(#17643f,#7fd0a3);--out:light-dark(#edf5f0,#1d2a23)}
+*{box-sizing:border-box}body{font:16px/1.45 system-ui,sans-serif;margin:0 auto;max-width:1100px;padding:16px;background:light-dark(#fff,#151a17);color:light-dark(#18201b,#e4eae6)}
+h1{font-size:1.3rem;margin:0}#status{color:var(--dim);margin:4px 0 16px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}button,input,a.b{font:inherit;padding:6px 12px;border:1px solid var(--line);border-radius:6px;background:transparent;color:inherit;text-decoration:none}
+button{cursor:pointer}button[aria-pressed=true]{border-color:var(--accent);color:var(--accent);font-weight:600}input{flex:1;min-width:150px}
+.row{border-top:1px solid var(--line);padding:10px 8px}.row.out{background:var(--out)}
+.meta{color:var(--dim);font-size:.875rem;overflow-wrap:anywhere}.who{color:light-dark(#18201b,#e4eae6);font-weight:600}
+.text{white-space:pre-wrap;overflow-wrap:anywhere;margin:2px 0}details pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:.8rem}summary{cursor:pointer}
+#empty{color:var(--dim);padding:24px 8px}
+</style>
+<h1>Meshtastic log</h1><div id="status" role="status">Loading…</div>
+<div class="bar"><button data-k="messages" aria-pressed="true">Messages</button><button data-k="radio">All received traffic</button><button data-k="all" id="every">Everything</button><button data-k="nodes">Nodes</button>
+<input id="q" type="search" placeholder="Search name, ID, text or type" aria-label="Search"><a class="b" id="csv" href="/export.csv">Download CSV</a></div>
+<p id="note" class="meta" hidden>Public view: broadcasts on the open LongFast channel. Direct messages and positions are not shown.</p><main id="list"></main><p id="empty" hidden></p><button id="more" hidden>Show older</button>
+<script>
+const $=i=>document.getElementById(i),el=(t,c,s)=>{const e=document.createElement(t);if(c)e.className=c;if(s!=null)e.textContent=s;return e};
+let kind='messages',rows=[],pages=1,seq=0;
+const when=t=>t?new Date(t*1000).toLocaleString():'never';
+const get=async u=>{const r=await fetch(u);if(!r.ok)throw Error(r.status);return r.json()};
+function packet(r){
+ const e=el('div','row '+(r.direction==='out'?'out':'')),m=el('div','meta');
+ m.append(el('span','who',r.from_name||r.from_id),` ${r.from_name?r.from_id:''} → ${r.to_id==='^all'?'everyone (channel '+r.channel+')':r.to_id+(r.direction==='in'&&r.pki===0&&r.to_id!=='^all'&&r.portnum==='TEXT_MESSAGE_APP'?' (not encrypted, sender not proven)':'')} · ${when(r.time)}`);e.append(m);
+ e.append(el('div','text',r.text!=null?r.text:r.portnum.replace(/_APP$/,'').replaceAll('_',' ').toLowerCase()));
+ const s=[];if(r.rssi!=null)s.push(`RSSI ${r.rssi} dBm`,`SNR ${r.snr} dB`);if(r.hops!=null)s.push(r.hops?`${r.hops} hops`:'direct');if(r.status)s.push(r.status);
+ if(s.length)e.append(el('div','meta',s.join(' · ')));
+ if(r.raw&&r.direction!=='out'){const d=el('details','meta');d.dataset.id=r.id;d.append(el('summary','','Full packet'),el('pre','',JSON.stringify(JSON.parse(r.raw),null,1)));e.append(d)}
+ return e}
+function node(n){const e=el('div','row'),s=[n.id,'last heard '+when(n.last_heard)];if(n.hops!=null)s.push(n.hops?n.hops+' hops':'direct');if(n.snr!=null)s.push(`SNR ${n.snr} dB`);if(n.battery!=null)s.push(n.battery>100?'external power':`battery ${n.battery}%`);if(n.model)s.push(n.model);
+ e.append(el('div','who',n.name||n.id),el('div','meta',s.join(' · ')));return e}
+async function load(){
+ const my=++seq,k=kind,q=$('q').value.trim();
+ $('csv').href='/export.csv?'+new URLSearchParams({kind:k==='nodes'?'all':k,q});
+ try{
+  const s=await get('/api/status');let out=[],more=false;
+  if(k==='nodes'){const l=q.toLowerCase();out=(await get('/api/nodes')).filter(n=>((n.name||'')+n.id).toLowerCase().includes(l)).sort((a,b)=>(b.last_heard||0)-(a.last_heard||0)).map(node)}
+  else{let before;for(let i=0;i<pages;i++){const p=new URLSearchParams({kind:k,q});if(before)p.set('before',before);const r=await get('/api/packets?'+p);out.push(...r.map(packet));more=r.length===100;if(!more)break;before=r.at(-1).id}}
+  if(my!==seq)return;
+  $('every').hidden=s.public;$('note').hidden=!s.public;
+  const open=new Set([...document.querySelectorAll('details[open]')].map(d=>d.dataset.id));
+  $('list').replaceChildren(...out);document.querySelectorAll('details').forEach(d=>d.open=open.has(d.dataset.id));
+  $('more').hidden=!more;$('empty').hidden=out.length>0;$('empty').textContent=q?'Nothing matches this search.':'Nothing here yet. New traffic appears by itself.';
+  $('status').textContent=s.connected?[s.name,s.preset,'listening','auto-reply '+(s.auto_reply?'on':'off'),s.channel_use!=null?`channel ${s.channel_use.toFixed(1)}% busy`:''].filter(Boolean).join(' · '):'Radio not connected. Retrying every few seconds; the saved log is still available.';
+ }catch(e){if(my===seq)$('status').textContent='Cannot reach the server. Retrying…'}
+}
+document.querySelectorAll('[data-k]').forEach(b=>b.onclick=()=>{kind=b.dataset.k;pages=1;document.querySelectorAll('[data-k]').forEach(x=>x.setAttribute('aria-pressed',x===b));load()});
+let t;$('q').oninput=()=>{clearTimeout(t);t=setTimeout(()=>{pages=1;load()},250)};$('more').onclick=()=>{pages++;load()};
+load();setInterval(load,5000);
+</script></html>

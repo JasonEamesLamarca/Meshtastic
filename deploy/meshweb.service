@@ -1,0 +1,56 @@
+# Example: replace the radio's device path, the addresses, the host name and the network with your own.
+[Unit]
+Description=Meshtastic listener, auto-reply and web log
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+ExecStart=/opt/meshweb/venv/bin/python -u /opt/meshweb/app/app.py
+Environment=MESHWEB_DB=/var/lib/meshweb/mesh.db
+Environment=MESHWEB_PORT=/dev/serial/by-id/usb-YOUR_RADIO-if00
+Environment=MESHWEB_LISTEN=192.0.2.10:8080
+Environment=MESHWEB_HOSTS=meshweb.example.lan:8080
+Environment=MESHWEB_PUBLIC_LISTEN=192.0.2.10:8081
+Environment=MESHWEB_CONTROL=/run/meshweb/control.sock
+Environment=MESHWEB_CONTROL_GROUP=meshctl
+Environment=MESHWEB_KEEP_DAYS=365
+Environment=MESHWEB_AUTO_REPLY=1
+Environment=HOME=/var/lib/meshweb PYTHONDONTWRITEBYTECODE=1
+DynamicUser=yes
+SupplementaryGroups=dialout meshctl
+StateDirectory=meshweb
+StateDirectoryMode=0700
+RuntimeDirectory=meshweb
+RuntimeDirectoryMode=0711
+UMask=0077
+Restart=always
+RestartSec=5
+DeviceAllow=char-ttyACM rw
+DevicePolicy=closed
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX AF_NETLINK
+CapabilityBoundingSet=
+# No way out to the internet, even if a library turned hostile.
+IPAddressDeny=any
+IPAddressAllow=localhost 192.0.2.0/24
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+SystemCallArchitectures=native
+ProtectProc=invisible
+ProtectClock=yes
+ProtectHostname=yes
+ProtectKernelLogs=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+MemoryMax=512M
+TasksMax=128
+
+[Install]
+WantedBy=multi-user.target

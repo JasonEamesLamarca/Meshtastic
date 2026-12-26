@@ -1,0 +1,8 @@
+# Example Caddy site for the public page. Only port 8081, the filtered public view, may be used here; never 8080.
+# X-Real-IP must hold the visitor's address: the app's per-visitor limit relies on it. If another proxy stands in
+# front of Caddy, set the header there instead and remove the header_up line.
+mesh.example.org {
+	reverse_proxy 192.0.2.10:8081 {
+		header_up X-Real-IP {remote_host}
+	}
+}
