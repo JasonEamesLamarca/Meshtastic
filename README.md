@@ -8,6 +8,7 @@ safe to publish.
 ![Python 3.13](https://img.shields.io/badge/python-3.13-3776ab)
 ![meshtastic 2.7.11](https://img.shields.io/badge/meshtastic_library-2.7.11-67ea94)
 ![Linux with systemd](https://img.shields.io/badge/linux-systemd-444444)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/full-dark.png">
@@ -186,6 +187,9 @@ addresses and names in `deploy/` are examples.
 - Update: copy `*.py` and `index.html` to `/opt/meshweb/app`, then `systemctl restart meshweb`
 - Service log: `journalctl -u meshweb`
 - To use the `meshtastic` command over USB, stop the service first: only one program can use the port.
+
+## License
+[MIT](LICENSE). The packages in `requirements.txt` are installed separately and keep their own licenses; the `meshtastic` library is GPL-3.0.
 
 ---
 Independent project, not affiliated with or endorsed by Meshtastic. Check your local radio rules, such as duty cycle and power, before transmitting.
