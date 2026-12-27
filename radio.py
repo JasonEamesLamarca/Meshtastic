@@ -12,6 +12,7 @@ from store import raw_json
 log = logging.getLogger("radio")
 MAX_TEXT = 200                     # bytes
 TEXT_PORT = 1                      # portnums_pb2.PortNum.TEXT_MESSAGE_APP
+TEXT_GAP_S = 2.5                   # the firmware drops a text that follows another within 2 s
 
 
 class SendError(Exception):
@@ -30,6 +31,7 @@ class Radio:
         self.lost = threading.Event()
         self.status = {"connected": False}
         self.preset = "?"
+        self.text_gap, self.last_text = TEXT_GAP_S, None
         self.open_channel = False   # does channel 0 use the well-known default key?
 
     # -- connection -----------------------------------------------------------
@@ -162,13 +164,24 @@ class Radio:
                    from_name=self.status.get("name"), to_id="^all", channel=o["channel"],
                    portnum="TEXT_MESSAGE_APP", text=o["text"], reply_to=o["reply_to"], raw="{}")
         try:
-            sent = self.iface.sendText(o["text"], destinationId=0xFFFFFFFF, wantAck=True,
-                                       channelIndex=o["channel"], replyId=o["asked_packet"])
+            sent = self.transmit(self.iface.sendText, o["text"], destinationId=0xFFFFFFFF, wantAck=True,
+                                 channelIndex=o["channel"], replyId=o["asked_packet"])
         except ERRORS as e:
             log.exception("public reply failed")
             self.store.add(**row, status=f"failed: {type(e).__name__}")
             return
         self.store.add(**row, packet_id=sent.id, status="sent, waiting")
+
+    def transmit(self, send, *args, **kw):
+        """Every text goes through here, on the one worker thread, so that the radio accepts it."""
+        if self.last_text is not None:
+            wait = self.last_text + self.text_gap - time.monotonic()
+            if wait > 0:
+                time.sleep(wait)
+        try:
+            return send(*args, **kw)
+        finally:
+            self.last_text = time.monotonic()
 
     def reply(self, p, sender, row, now):
         text = replies.compose(p, self.status.get("short") or "?", self.preset, now)
@@ -176,8 +189,8 @@ class Radio:
                     from_name=self.status.get("name"), to_id=sender, channel=p.get("channel", 0),
                     portnum="TEXT_MESSAGE_APP", text=text, reply_to=row, raw="{}")
         try:
-            sent = self.iface.sendText(text, destinationId=p["from"], wantAck=True,
-                                       channelIndex=p.get("channel", 0), replyId=p.get("id"))
+            sent = self.transmit(self.iface.sendText, text, destinationId=p["from"], wantAck=True,
+                                 channelIndex=p.get("channel", 0), replyId=p.get("id"))
         except ERRORS as e:
             log.exception("reply failed")
             self.store.add(**base, status=f"failed: {type(e).__name__}")
@@ -231,14 +244,15 @@ class Radio:
         num = 0xFFFFFFFF if dest == "^all" else int(dest[1:], 16)
         kw = dict(destinationId=num, wantAck=True, replyId=reply_id)
         if dest == "^all":
-            sent = self.iface.sendText(text, channelIndex=channel, **kw)
+            sent = self.transmit(self.iface.sendText, text, channelIndex=channel, **kw)
         else:
             # Without this the radio may fall back to the channel key, which everybody has.
             key = self.public_key(num)
             if not key:
                 raise SendError("no encryption key is known for that radio, so it would not be private")
             channel = 0
-            sent = self.iface.sendData(text.encode(), portNum=TEXT_PORT, pkiEncrypted=True, publicKey=key, **kw)
+            sent = self.transmit(self.iface.sendData, text.encode(), portNum=TEXT_PORT, pkiEncrypted=True,
+                                 publicKey=key, **kw)
         row = self.store.add(time=time.time(), direction="out", packet_id=sent.id, from_num=self.my_num,
                              from_id=self.status.get("id"), from_name=self.status.get("name"), to_id=dest,
                              channel=channel, portnum="TEXT_MESSAGE_APP", text=text, status="sent, waiting", raw="{}",

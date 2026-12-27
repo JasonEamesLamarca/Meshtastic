@@ -1,9 +1,10 @@
 import base64, json, pathlib, sys, tempfile, threading, types, unittest, urllib.error, urllib.request
 from http.server import ThreadingHTTPServer
+from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).parents[1]))
 import replies
 from app import LimitedServer, VisitorLimit, csv_safe, make_handler, visitor
-from radio import Radio
+from radio import TEXT_GAP_S, Radio
 from store import Store
 
 ME, BOB, NOW = 1, 0xAB12CD34, 1_800_000_000
@@ -31,7 +32,7 @@ class Base(unittest.TestCase):
         self.store = Store(self.tmp.name + "/t.db")
         self.r = Radio(self.store, "none"); self.r.my_num = ME; self.r.iface = FakeIface()
         self.r.status = {"connected": True, "short": "TST1", "id": "!00000001", "name": "Me"}
-        self.r.preset = "LongFast EU_868"
+        self.r.preset = "LongFast EU_868"; self.r.text_gap = 0   # no waiting; test_radio_accepts_the_texts uses the real gap
     def out(self): return [x for x in self.store.query("all") if x["direction"] == "out"]
     def last_in(self): return [x for x in self.store.query("all") if x["direction"] == "in"][0]
 
@@ -113,6 +114,22 @@ class PublicFallback(Base):
                 new, old = self.out()
                 self.assertEqual((new["to_id"], new["channel"], new["reply_to"], new["status"]), ("^all", 2, old["reply_to"], "sent, waiting"))
                 self.assertEqual(old["status"], "failed: " + err)
+    def test_radio_accepts_the_texts(self):
+        """The firmware silently drops a text that follows another within 2 s, as after its own immediate refusal."""
+        self.r.text_gap = TEXT_GAP_S; clock = [100.0]; dropped = []; last = [None]; real = self.r.iface.sendText
+        def send(text, **kw):
+            if last[0] is not None and clock[0] - last[0] < 2: dropped.append(text)
+            last[0] = clock[0]; return real(text, **kw)
+        self.r.iface.sendText = send
+        with mock.patch("radio.time.monotonic", lambda: clock[0]), mock.patch("radio.time.sleep", lambda s: clock.__setitem__(0, clock[0] + s)):
+            self.r.handle(msg(), NOW); self.nak(ME, "PKI_SEND_FAIL_PUBLIC_KEY")   # private, then public
+            self.r._send("hello", None, None)                                      # owner, to everyone
+            self.r.iface.nodes = {"b": {"user": {"id": "!ab12cd34"}}}
+            self.r._send("hi", "!ab12cd34", None)                                  # owner, to one radio
+            self.r.handle(msg(id=8, **{"from": 5}), NOW + 9)                       # reply to somebody else
+            self.assertEqual((len(self.r.iface.sent), dropped), (5, []))
+            clock[0] += 60; before = clock[0]; self.r._send("later", None, None)
+            self.assertEqual(clock[0], before)                                     # no needless wait
     def test_only_once(self):
         self.r.handle(msg(), NOW)
         for frm in (ME, BOB, BOB): self.nak(frm, "NO_CHANNEL")
