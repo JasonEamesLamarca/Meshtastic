@@ -137,8 +137,8 @@ If channel 0 gets a private key, the public message list goes empty.
 
 ## Status
 In use with one LILYGO T-Echo (firmware 2.7.26, EU_868). Other radios supported by the Meshtastic Python library should work over USB
-but are not tested. Reception over the air works; an auto-reply arriving at another radio has not been confirmed yet, neither privately nor through the
-public fallback, which so far is covered by tests only.
+but are not tested. Reception over the air works. The public fallback has been tested by radio: a private reply failed because of outdated keys, the same
+reply went out on the channel seconds later, and another radio repeated it. A private auto-reply arriving at another radio has not been confirmed yet.
 
 ## Install
 Needs Linux with systemd and Python 3.13 (the version it is tested with). As root, in this folder:
