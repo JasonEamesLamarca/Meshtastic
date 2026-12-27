@@ -137,8 +137,7 @@ If channel 0 gets a private key, the public message list goes empty.
 
 ## Status
 In use with one LILYGO T-Echo (firmware 2.7.26, EU_868). Other radios supported by the Meshtastic Python library should work over USB
-but are not tested. Reception over the air works. The public fallback has been tested by radio: the other radio could not decrypt a private reply, the same
-reply went out on the channel seconds later, and another radio repeated it. A private auto-reply arriving at another radio has not been confirmed yet.
+but are not tested. Tested over the air with a LILYGO T-Deck: receiving, the private auto-reply and the public fallback all arrive.
 
 ## Install
 Needs Linux with systemd and Python 3.13 (the version it is tested with). As root, in this folder:
@@ -169,6 +168,7 @@ addresses and names in `deploy/` are examples.
 | `MESHWEB_CONTROL`, `MESHWEB_CONTROL_GROUP` | Unix socket for sending, and the group that may use it |
 | `MESHWEB_KEEP_DAYS` | Days to keep the log; 0 keeps everything |
 | `MESHWEB_AUTO_REPLY` | 1 on, 0 off |
+| `MESHWEB_PUBLIC_URL` | Optional: web address of the public page, added to every auto-reply. Keep it short: a reply is at most 200 bytes |
 
 ## Auto-reply and sending
 - Each text message received by radio gets a private reply to its sender. If that fails because the two radios do not have each other's current
@@ -176,6 +176,9 @@ addresses and names in `deploy/` are examples.
   sender, 20 per hour in total. Reactions, MQTT messages, duplicates and other auto-replies are not answered.
 - The web pages cannot send. A local program, such as a chat bot, can read new texts and send messages through the control socket
   (`control.py`). No such program is included. Broadcasts sent that way also appear on the public page; private messages do not.
+- The first reply to a new radio may appear on the channel. Later ones are private, once both radios have exchanged their keys.
+- A radio in licensed amateur (ham) mode cannot get private replies: that mode turns off encrypted private messages. It gets the public copy
+  instead. Another sign is that both radios show each other as "Meshtastic" plus four characters instead of a name.
 - No auto-reply is sent to a private message within 30 minutes of the owner writing to that person.
 
 ## Security

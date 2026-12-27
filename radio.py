@@ -23,8 +23,8 @@ ERRORS = (Exception, SystemExit)   # the library calls sys.exit() for some error
 
 
 class Radio:
-    def __init__(self, store, port, auto_reply=True):
-        self.store, self.port, self.auto_reply = store, port, auto_reply
+    def __init__(self, store, port, auto_reply=True, public_url=None):
+        self.store, self.port, self.auto_reply, self.public_url = store, port, auto_reply, public_url
         self.iface = None
         self.my_num = None
         self.events = queue.Queue()
@@ -184,7 +184,7 @@ class Radio:
             self.last_text = time.monotonic()
 
     def reply(self, p, sender, row, now):
-        text = replies.compose(p, self.status.get("short") or "?", self.preset, now)
+        text = replies.compose(p, self.status.get("short") or "?", self.preset, now, self.public_url)
         base = dict(time=time.time(), direction="out", from_num=self.my_num, from_id=self.status.get("id"),
                     from_name=self.status.get("name"), to_id=sender, channel=p.get("channel", 0),
                     portnum="TEXT_MESSAGE_APP", text=text, reply_to=row, raw="{}")

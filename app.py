@@ -171,7 +171,8 @@ def main():
     signal.signal(signal.SIGHUP, signal.SIG_IGN)
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
     store = Store(os.environ["MESHWEB_DB"])
-    radio = Radio(store, os.environ["MESHWEB_PORT"], os.environ.get("MESHWEB_AUTO_REPLY", "1") == "1")
+    radio = Radio(store, os.environ["MESHWEB_PORT"], os.environ.get("MESHWEB_AUTO_REPLY", "1") == "1",
+                  os.environ.get("MESHWEB_PUBLIC_URL"))
     days = int(os.environ.get("MESHWEB_KEEP_DAYS", "0"))
     if days > 0:
         threading.Thread(target=prune_forever, args=(store, days), daemon=True).start()

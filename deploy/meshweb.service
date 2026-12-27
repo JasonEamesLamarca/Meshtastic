@@ -15,6 +15,7 @@ Environment=MESHWEB_CONTROL=/run/meshweb/control.sock
 Environment=MESHWEB_CONTROL_GROUP=meshctl
 Environment=MESHWEB_KEEP_DAYS=365
 Environment=MESHWEB_AUTO_REPLY=1
+Environment=MESHWEB_PUBLIC_URL=https://mesh.example.org
 Environment=HOME=/var/lib/meshweb PYTHONDONTWRITEBYTECODE=1
 DynamicUser=yes
 SupplementaryGroups=dialout meshctl

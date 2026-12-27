@@ -51,6 +51,19 @@ class Compose(unittest.TestCase):
         self.assertNotIn("direct", t); self.assertNotIn("hop", t)
     def test_size_limit(self):
         self.assertLessEqual(len(replies.compose(msg(), "📡" * 90, "P", NOW).encode()), 200)
+    def test_link_to_the_public_page(self):
+        url = "https://mesh.example.org"
+        self.assertTrue(replies.compose(msg(), "X", "P", NOW, url).endswith("\nLogged. Public messages: " + url))
+        self.assertNotIn("http", replies.compose(msg(), "X", "P", NOW))
+        for name in ("CG47", "📡" * 90):   # the longest details, and too long a name: never cut the link
+            t = replies.compose(msg("x" * 200, rxRssi=-120, rxSnr=-12.25), name, "LongModerate EU_868", NOW, url)
+            self.assertTrue(t.endswith(url)); self.assertLessEqual(len(t.encode()), 200)
+        self.assertIn("LongModerate EU_868, 200 B", replies.compose(msg("x" * 200, rxRssi=-120, rxSnr=-12.25), "CG47", "LongModerate EU_868", NOW, url))
+    def test_replies_carry_the_link(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            r = Radio(Store(d + "/t.db"), "none", public_url="https://mesh.example.org"); r.my_num = ME; r.iface = FakeIface()
+            r.handle(msg(), NOW); self.assertIn("https://mesh.example.org", r.iface.sent[0][0])
 
 
 class Replying(Base):

@@ -57,8 +57,8 @@ def hops(packet):
     return max(0, packet["hopStart"] - packet.get("hopLimit", 0))
 
 
-def compose(packet, my_name, preset, now):
-    """Reception details, as measured by our radio."""
+def compose(packet, my_name, preset, now, url=None):
+    """Reception details, as measured by our radio. Too long a text is cut before the last line, to keep the link whole."""
     h = hops(packet)
     out = [f"{PREFIX} from {my_name}: received " + time.strftime("%H:%M:%S %Z", time.localtime(now))]
     sig = []
@@ -73,6 +73,6 @@ def compose(packet, my_name, preset, now):
     elif sig:
         out.append(", ".join(sig))
     out.append(f"{preset}, {len(text_of(packet).encode())} B")
-    out.append("Logged; broadcasts are shown on the web.")
-    s = "\n".join(out)
-    return s.encode()[:MAX_BYTES].decode("utf-8", "ignore")
+    last = f"Logged. Public messages: {url}" if url else "Logged; broadcasts are shown on the web."
+    head = "\n".join(out).encode()[:max(0, MAX_BYTES - len(last.encode()) - 1)].decode("utf-8", "ignore")
+    return f"{head}\n{last}"
